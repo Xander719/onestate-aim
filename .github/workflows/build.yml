@@ -7,54 +7,20 @@ jobs:
       - name: deps
         run: |
           sudo apt-get update
-          sudo apt-get install -y git make clang libssl-dev libxml2-dev libz-dev libplist-dev pkg-config lld dpkg xz-utils curl unzip
+          sudo apt-get install -y clang libplist-dev pkg-config git curl unzip
       - name: ldid
         run: |
           git clone --depth 1 https://github.com/ProcursusTeam/ldid.git /tmp/ldid
           make -C /tmp/ldid CXXFLAGS="-std=c++20"
           sudo make -C /tmp/ldid install
-      - name: theos
+      - name: sdk
         run: |
-          git clone --depth 1 --recursive --shallow-submodules https://github.com/theos/theos.git "$HOME/theos"
-          rm -rf "$HOME/theos/sdks"
-          git clone --depth 1 https://github.com/theos/sdks.git "$HOME/theos/sdks"
-          mkdir -p "$HOME/theos/toolchain/linux"
-          git clone --depth 1 https://github.com/theos/toolchain-linux-iphone.git "$HOME/theos/toolchain/linux/iphone"
-          git clone --depth 1 https://github.com/theos/toolchain-linux-x86_64.git "$HOME/theos/toolchain/linux/x86_64"
-          if [ ! -x "$HOME/theos/toolchain/linux/iphone/bin/clang" ]; then echo "FALTA TOOLCHAIN"; exit 1; fi
-          if [ -z "$(ls -A "$HOME/theos/sdks" 2>/dev/null)" ]; then echo "FALTAN SDKs"; exit 1; fi
-          echo "SDKs: $(ls "$HOME/theos/sdks" | wc -l)"
-          echo "THEOS=$HOME/theos" >> $GITHUB_ENV
-          echo "$HOME/theos/bin" >> $GITHUB_PATH
+          git clone --depth 1 https://github.com/theos/sdks.git /tmp/sdks
+          ls /tmp/sdks
       - name: sources
         run: |
-          mkdir -p $HOME/proj && cd $HOME/proj
-          cat > Makefile <<'EOF'
-          export TARGET = iphone:clang:latest:15.0
-          export ARCHS = arm64
-          export DEBUG = 0
-          export FINALPACKAGE = 1
-          export THEOS_PACKAGE_SCHEME = rootless
-          TWEAK_NAME = OneStateAim
-          OneStateAim_FILES = OneStateAim.xm
-          OneStateAim_CFLAGS = -fobjc-arc -O2
-          OneStateAim_FRAMEWORKS = UIKit Foundation IOKit
-          OneStateAim_LDFLAGS = -Wl,-undefined,dynamic_lookup
-          include $(THEOS)/makefiles/common.mk
-          include $(THEOS_MAKE_PATH)/tweak.mk
-          EOF
-          cat > control <<'EOF'
-          Package: com.venice.onestateaim
-          Name: OneState Aim
-          Version: 1.0.0
-          Architecture: iphoneos-arm64
-          Description: Aimbot con prediccion para OneState RP
-          Maintainer: Venice
-          Author: Venice
-          Section: Tweaks
-          Depends: firmware (>= 15.0)
-          EOF
-          cat > OneStateAim.xm <<'SRC'
+          mkdir -p /tmp/proj && cd /tmp/proj
+          cat > OneStateAim.mm <<'SRC'
           #import <UIKit/UIKit.h>
           #import <Foundation/Foundation.h>
           #import <pthread.h>
@@ -402,7 +368,6 @@ jobs:
           static UIWindow *g_win;
           static UIView *g_panel;
           static UILabel *g_status;
-          static NSTimer *g_timer;
           static BOOL g_open = NO;
 
           static void persist(void) {
@@ -518,7 +483,6 @@ jobs:
               [dead addTarget:vc action:@selector(swDead:) forControlEvents:UIControlEventValueChanged];
               [g_panel addSubview:mkLabel(@"Ignorar muertos", 14, y + 5, 176)];
               [g_panel addSubview:dead];
-              g_timer = [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *t) { refreshStatus(); }];
           }
 
           __attribute__((constructor))
@@ -531,8 +495,14 @@ jobs:
           }
           SRC
       - name: build
-        run: cd $HOME/proj && make THEOS=$HOME/theos
+        run: |
+          cd /tmp/proj
+          SDK=$(ls -d /tmp/sdks/*.sdk | tail -1)
+          echo "Usando $SDK"
+          clang -x objective-c++ -target arm64-apple-ios15.0 -isysroot "$SDK" -fobjc-arc -fblocks -O2 -dynamiclib -framework UIKit -framework Foundation -framework IOKit -undefined dynamic_lookup -install_name @executable_path/Frameworks/OneStateAim.dylib -o OneStateAim.dylib OneStateAim.mm
+          ldid -S OneStateAim.dylib
+          ls -l OneStateAim.dylib
       - uses: actions/upload-artifact@v4
         with:
           name: OneStateAim
-          path: /home/runner/proj/.theos/obj/arm64/*.dylib
+          path: /tmp/proj/OneStateAim.dylib
