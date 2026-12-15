@@ -15,11 +15,14 @@ jobs:
           sudo make -C /tmp/ldid install
       - name: theos
         run: |
-          export THEOS=$HOME/theos
-          yes | bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)" || true
-          if [ ! -d "$HOME/theos/sdks" ]; then git clone --depth 1 https://github.com/theos/sdks.git "$HOME/theos/sdks"; fi
+          git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
+          git clone --depth 1 https://github.com/theos/sdks.git "$HOME/theos/sdks"
+          mkdir -p "$HOME/theos/toolchain/linux"
+          git clone --recursive https://github.com/theos/toolchain-linux-x86_64.git "$HOME/theos/toolchain/linux/x86_64" || true
           echo "THEOS=$HOME/theos" >> $GITHUB_ENV
           echo "$HOME/theos/bin" >> $GITHUB_PATH
+          ls "$HOME/theos"
+          ls "$HOME/theos/toolchain" || true
       - name: sources
         run: |
           mkdir -p $HOME/proj && cd $HOME/proj
@@ -526,7 +529,7 @@ jobs:
           }
           SRC
       - name: build
-        run: cd $HOME/proj && make
+        run: cd $HOME/proj && make THEOS=$HOME/theos
       - uses: actions/upload-artifact@v4
         with:
           name: OneStateAim
