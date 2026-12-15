@@ -1,0 +1,106 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git make clang libssl-dev libxml2-dev libz-dev lld dpkg xz-utils curl unzip
+      - name: ldid
+        run: |
+          git clone https://github.com/ProcursusTeam/ldid.git /tmp/ldid
+          make -C /tmp/ldid CXXFLAGS="-std=c++20"
+          sudo make -C /tmp/ldid install
+      - name: theos
+        run: |
+          export THEOS=$HOME/theos
+          yes | bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)" || true
+          if [ ! -d "$HOME/theos/sdks" ]; then git clone --depth 1 https://github.com/theos/sdks.git "$HOME/theos/sdks"; fi
+          echo "THEOS=$HOME/theos" >> $GITHUB_ENV
+          echo "$HOME/theos/bin" >> $GITHUB_PATH
+      - name: sources
+        run: |
+          mkdir -p $HOME/proj && cd $HOME/proj
+          cat > Makefile <<'EOF'
+          export TARGET = iphone:clang:latest:15.0
+          export ARCHS = arm64
+          export DEBUG = 0
+          export FINALPACKAGE = 1
+          export THEOS_PACKAGE_SCHEME = rootless
+          TWEAK_NAME = OneStateAim
+          OneStateAim_FILES = OneStateAim.xm
+          OneStateAim_CFLAGS = -fobjc-arc -O2
+          OneStateAim_FRAMEWORKS = UIKit Foundation IOKit
+          OneStateAim_LDFLAGS = -Wl,-undefined,dynamic_lookup
+          include $(THEOS)/makefiles/common.mk
+          include $(THEOS_MAKE_PATH)/tweak.mk
+          EOF
+          cat > control <<'EOF'
+          Package: com.venice.onestateaim
+          Name: OneState Aim
+          Version: 1.0.0
+          Architecture: iphoneos-arm64
+          Description: Aimbot con prediccion para OneState RP
+          Maintainer: Venice
+          Author: Venice
+          Section: Tweaks
+          Depends: firmware (>= 15.0)
+          EOF
+          cat > OneStateAim.xm <<'SRC'
+          #import <UIKit/UIKit.h>
+          #import <Foundation/Foundation.h>
+          #import <pthread.h>
+          #import <unistd.h>
+          #import <math.h>
+          #import <mach/mach.h>
+          #import <mach/mach_time.h>
+          #import <mach-o/dyld.h>
+          #import <dlfcn.h>
+          #include <stdint.h>
+          #include <string.h>
+
+          #define OFF_PITCH      0x0
+          #define OFF_YAW        0x0
+          #define OFF_HEALTH     0x0
+          #define OFF_DEAD       0x0
+          #define OFF_TEAM       0x0
+          #define OFF_HEAD_BONE  0x0
+          #define HEAD_FALLBACK  1.55f
+          #define BULLET_SPEED   780.f
+          #define INVERT_PITCH   0
+          #define MAX_ENTITIES   256
+          #define TICK_HZ        240
+          #define K_DIGITIZER_DISPLAY_INTEGRATED 0x00020002
+
+          typedef struct { float x, y, z; } Vector3;
+          typedef struct { int enabled; int ignoreDead; int mode; float fov; float smooth; float prediction; float touchScale; } AimCfg;
+          typedef struct { int resolved; int entities; int target; } Dbg;
+
+          AimCfg g_cfg = { 1, 1, 0, 260.f, 1.6f, 1.0f, 0.55f };
+          Dbg g_dbg = { 0, 0, 0 };
+
+          static inline BOOL okPtr(uintptr_t p) {
+              return p > 0x100000000ULL && p < 0x00007FFFFFFFFFFFULL && (p & 3) == 0;
+          }
+          template <typename T> static inline T rd(uintptr_t a) {
+              T out{};
+              if (!okPtr(a)) return out;
+              vm_size_t sz = sizeof(T);
+              if (vm_read_overwrite(mach_task_self(), (vm_address_t)a, sz, (vm_address_t)&out, &sz) != KERN_SUCCESS) return T{};
+              return out;
+          }
+          template <typename T> static inline BOOL wr(uintptr_t a, T v) {
+              if (!okPtr(a)) return NO;
+              return vm_write(mach_task_self(), (vm_address_t)a, (vm_address_t)&v, sizeof(T)) == KERN_SUCCESS;
+          }
+
+          typedef struct Il2CppImage Il2CppImage;
+          typedef struct Il2CppClass Il2CppClass;
+          typedef struct MethodInfo MethodInfo;
+          typedef struct FieldInfo FieldInfo;
+          typedef struct Il2CppAssembly Il2CppAssembly;
+
+          static void *(*il2_domain_get)();
+          static Il2CppAssembly **(*il2_domain_get_assemblies)(void *, size
