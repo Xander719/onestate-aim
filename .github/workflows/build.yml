@@ -10,18 +10,20 @@ jobs:
           sudo apt-get install -y git make clang libssl-dev libxml2-dev libz-dev libplist-dev pkg-config lld dpkg xz-utils curl unzip
       - name: ldid
         run: |
-          git clone https://github.com/ProcursusTeam/ldid.git /tmp/ldid
+          git clone --depth 1 https://github.com/ProcursusTeam/ldid.git /tmp/ldid
           make -C /tmp/ldid CXXFLAGS="-std=c++20"
           sudo make -C /tmp/ldid install
       - name: theos
         run: |
-          git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
+          git clone --depth 1 --recursive --shallow-submodules https://github.com/theos/theos.git "$HOME/theos"
+          rm -rf "$HOME/theos/sdks"
+          git clone --depth 1 https://github.com/theos/sdks.git "$HOME/theos/sdks"
           mkdir -p "$HOME/theos/toolchain/linux"
-          git clone --recursive https://github.com/theos/toolchain-linux-x86_64.git "$HOME/theos/toolchain/linux/x86_64" || true
+          git clone --depth 1 https://github.com/theos/toolchain-linux-x86_64.git "$HOME/theos/toolchain/linux/x86_64" || true
+          if [ -z "$(ls -A "$HOME/theos/sdks" 2>/dev/null)" ]; then echo "FALTAN SDKs"; exit 1; fi
+          echo "SDKs: $(ls "$HOME/theos/sdks" | wc -l)"
           echo "THEOS=$HOME/theos" >> $GITHUB_ENV
           echo "$HOME/theos/bin" >> $GITHUB_PATH
-          ls "$HOME/theos"
-          ls "$HOME/theos/toolchain" || true
       - name: sources
         run: |
           mkdir -p $HOME/proj && cd $HOME/proj
@@ -58,7 +60,6 @@ jobs:
           #import <math.h>
           #import <mach/mach.h>
           #import <mach/mach_time.h>
-          #import <mach-o/dyld.h>
           #import <dlfcn.h>
           #include <stdint.h>
           #include <string.h>
