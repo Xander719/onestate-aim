@@ -19,7 +19,9 @@ jobs:
           rm -rf "$HOME/theos/sdks"
           git clone --depth 1 https://github.com/theos/sdks.git "$HOME/theos/sdks"
           mkdir -p "$HOME/theos/toolchain/linux"
-          git clone --depth 1 https://github.com/theos/toolchain-linux-x86_64.git "$HOME/theos/toolchain/linux/x86_64" || true
+          git clone --depth 1 https://github.com/theos/toolchain-linux-iphone.git "$HOME/theos/toolchain/linux/iphone"
+          git clone --depth 1 https://github.com/theos/toolchain-linux-x86_64.git "$HOME/theos/toolchain/linux/x86_64"
+          if [ ! -x "$HOME/theos/toolchain/linux/iphone/bin/clang" ]; then echo "FALTA TOOLCHAIN"; exit 1; fi
           if [ -z "$(ls -A "$HOME/theos/sdks" 2>/dev/null)" ]; then echo "FALTAN SDKs"; exit 1; fi
           echo "SDKs: $(ls "$HOME/theos/sdks" | wc -l)"
           echo "THEOS=$HOME/theos" >> $GITHUB_ENV
